@@ -1,4 +1,4 @@
-import java.util.Properties
+﻿import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -18,12 +18,12 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        // Distinto al de la app propia de El Firme, para poder tener ambas en el mismo teléfono
+        // Distinto al de la app propia de El Firme, para poder tener ambas en el mismo telÃ©fono
         applicationId = "pe.infosmart.lavadero"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     signingConfigs {

@@ -48,14 +48,18 @@ val JSON = Json {
 
 const val SERVIDOR_PREDETERMINADO = "https://190.119.59.24:8443"
 
-/** Dominio y puerto de Infosmart: cada empresa entra por https://<código>.<DOMINIO_NUBE>. */
-const val DOMINIO_NUBE = "ciardi.lat:8093"
+/**
+ * API del lavadero en Infosmart. Todas las empresas entran por esta misma dirección (detrás de
+ * Cloudflare, con certificado público) y la empresa viaja en la cabecera X-Empresa.
+ */
+const val SERVIDOR_NUBE = "https://syslav.ciardi.lat"
 
 private val CODIGO_EMPRESA = Regex("^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
 
 fun codigoEmpresaValido(codigo: String) = CODIGO_EMPRESA.matches(codigo)
 
-fun servidorDeEmpresa(codigo: String) = "https://${codigo.trim().lowercase()}.$DOMINIO_NUBE"
+@Suppress("UNUSED_PARAMETER")
+fun servidorDeEmpresa(codigo: String) = SERVIDOR_NUBE
 
 class Preferencias(contexto: Context) {
     private val p: SharedPreferences = EncryptedSharedPreferences.create(
@@ -119,8 +123,15 @@ class Api(val prefs: Preferencias) {
     val sesionCerrada = MutableStateFlow(false)
     private val confianza = ConfianzaFijada { prefs.huella }
 
+    /** Infosmart: certificado público validado por el sistema (Cloudflare), sin huella que confirmar. */
+    private val httpNube: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .build()
+
+    /** Servidor propio con certificado autofirmado: se fija su huella. */
     @SuppressLint("CustomX509TrustManager")
-    private val http: OkHttpClient = OkHttpClient.Builder()
+    private val httpPropio: OkHttpClient = OkHttpClient.Builder()
         .sslSocketFactory(
             SSLContext.getInstance("TLS").apply { init(null, arrayOf(confianza), SecureRandom()) }.socketFactory,
             confianza,
@@ -138,12 +149,16 @@ class Api(val prefs: Preferencias) {
 
     private suspend fun binario(ruta: String): ByteArray = ejecutar("GET", ruta, null)
 
+    private val nube get() = prefs.empresa.isNotBlank()
+
     private suspend fun ejecutar(metodo: String, ruta: String, cuerpo: RequestBody?): ByteArray = withContext(Dispatchers.IO) {
         val peticion = Request.Builder()
             .url(prefs.servidor.trimEnd('/') + ruta)
             .method(metodo, cuerpo ?: if (metodo == "PUT" || metodo == "POST") ByteArray(0).toRequestBody() else null)
             .apply { prefs.token?.let { header("Authorization", "Bearer $it") } }
+            .apply { if (nube) header("X-Empresa", prefs.empresa) }
             .build()
+        val http = if (nube) httpNube else httpPropio
         try {
             http.newCall(peticion).execute().use { r ->
                 val datos = r.body?.bytes() ?: ByteArray(0)
@@ -158,7 +173,7 @@ class Api(val prefs: Preferencias) {
             }
         } catch (e: SSLException) {
             val vista = confianza.vista
-            if (vista != null && vista != prefs.huella) throw HuellaPorConfirmar(vista)
+            if (!nube && vista != null && vista != prefs.huella) throw HuellaPorConfirmar(vista)
             throw ErrorApi("No se pudo establecer una conexión segura con el servidor.")
         } catch (e: IOException) {
             throw ErrorApi("Sin conexión con el servidor. Revisa tu internet e inténtalo otra vez.")
