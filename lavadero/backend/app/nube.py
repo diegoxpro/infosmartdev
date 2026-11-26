@@ -9,6 +9,7 @@ import base64
 import binascii
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -30,7 +31,11 @@ log = logging.getLogger("nube")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # cada consulta al panel no necesita una línea
 
 _SUB = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$")
-_RESERVADOS = {"admin", "api", "www", "panel"}
+# Como en el panel: los subdominios que ya usan otros servicios (p. ej. el de esta API,
+# syslav.<dominio>) no son empresas, y ahí la empresa llega en la cabecera X-Empresa.
+_RESERVADOS = {"admin", "api", "www", "panel"} | {
+    s.strip().lower() for s in os.environ.get("SUBDOMINIOS_OCUPADOS", "").split(",") if s.strip()
+}
 
 
 # ---------------------------------------------------------------- API interna del panel

@@ -70,6 +70,7 @@ services:
       JWT_SECRETO: ${JWT_SECRETO}-lavadero
       CLAVE_CIFRADO: ${CLAVE_CIFRADO}
       IP_PUBLICA: ${IP_PANEL:-190.119.59.24}
+      SUBDOMINIOS_OCUPADOS: ${SUBDOMINIOS_OCUPADOS:-}
       TZ: America/Lima
     ports:
       - "${LAVADERO_PUERTO:-8093}:8443"
